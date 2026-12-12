@@ -12,7 +12,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Carnet de tirs</title>
-<meta name="claude:search" content="Carnet de tirs de basket pour deux joueurs : on touche une zone du demi-terrain puis on note panier ou raté, et l'appli calcule les pourcentages par zone. Un onglet Défis propose une série de lancers francs et une partie de HORSE à deux. Une fois installée sur l'écran d'accueil, elle marche sans réseau. Un bilan montre une carte de chaleur, l'historique des séances et une comparaison entre joueurs. Couleurs rouge et blanc, terrain en parquet. Ressemble à une shot chart ou un tracker d'entraînement.">
+<meta name="claude:search" content="Carnet de tirs de basket pour deux joueurs : on touche une zone du demi-terrain puis on note panier ou raté, et l'appli calcule les pourcentages par zone. Un onglet Défis propose une série de lancers francs, une partie de HORSE à deux, un tour du monde et un chrono d'une minute. Une fois installée sur l'écran d'accueil, elle marche sans réseau. Un bilan montre une carte de chaleur, l'historique des séances et une comparaison entre joueurs. Couleurs rouge et blanc, terrain en parquet. Ressemble à une shot chart ou un tracker d'entraînement.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -91,6 +91,12 @@ input[type=color]{width:64px;height:44px;border:0;background:none;padding:0}
 .lt{display:flex;gap:4px}
 .lt span{width:34px;height:40px;display:grid;place-items:center;border-radius:8px;background:var(--line);color:var(--mute);font:800 24px "Barlow Condensed",sans-serif}
 .lt span.on{background:var(--ink);color:var(--bg)}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:14px 0}
+.steps div{padding:10px 4px;border-radius:10px;background:var(--line);text-align:center;font-size:13px;line-height:1.2;display:grid;place-items:center;min-height:52px}
+.steps div.ok{background:var(--ink);color:var(--bg)}
+.steps div.now{background:var(--c1);color:var(--on1);font-weight:600}
+.clock{font:800 clamp(64px,16vw,96px)/1 "Barlow Condensed",sans-serif;text-align:center;margin:10px 0;font-variant-numeric:tabular-nums}
+.clock.end{color:var(--c1)}
 .msg{font:800 26px/1.1 "Barlow Condensed",sans-serif;margin:14px 0 4px}
 </style>
 </head>
@@ -174,6 +180,36 @@ input[type=color]{width:64px;height:44px;border:0;background:none;padding:0}
       <div class="row"><button class="btn" id="h-new">Nouvelle partie</button></div>
       <p class="mute" id="hwins"></p>
     </div>
+    <div class="panel">
+      <h2>Tour du monde</h2>
+      <p class="mute">Tire des 5 positions dans l'ordre, d'un corner à l'autre. On passe à la suivante seulement après avoir marqué. Le but : finir le tour avec le moins de tirs possible.</p>
+      <div class="chips" id="w-mode">
+        <button data-m="m" aria-pressed="true">Mi-distance</button>
+        <button data-m="3" aria-pressed="false">3 points</button>
+      </div>
+      <div class="steps" id="w-steps"></div>
+      <p class="msg" id="w-msg"></p>
+      <div class="tot">
+        <div><span class="mute">Tirs</span><b class="r" id="w-n">0</b></div>
+        <div><span class="mute" id="w-rl">Record</span><b id="w-b">–</b></div>
+      </div>
+      <div class="act"><button class="yes" id="w-yes">Panier</button><button class="no" id="w-no">Raté</button></div>
+      <div class="row"><button class="btn" id="w-new">Recommencer</button></div>
+      <p class="mute" id="w-all"></p>
+    </div>
+    <div class="panel">
+      <h2>Chrono 1 minute</h2>
+      <p class="mute">Le plus de paniers possible en 60 secondes, de n'importe où. Quelqu'un tient le téléphone et note chaque tir.</p>
+      <div class="clock" id="c-t" role="timer">60</div>
+      <div class="tot">
+        <div><span class="mute">Paniers</span><b class="r" id="c-m">0</b></div>
+        <div><span class="mute">Tirs</span><b id="c-a">0</b></div>
+        <div><span class="mute" id="c-rl">Record</span><b id="c-b">0</b></div>
+      </div>
+      <div class="act"><button class="yes" id="c-yes" disabled>Panier</button><button class="no" id="c-no" disabled>Raté</button></div>
+      <div class="row"><button class="btn main" id="c-go">Partez !</button></div>
+      <p class="mute" id="c-all"></p>
+    </div>
   </section>
 
   <section id="v-r" hidden>
@@ -236,7 +272,9 @@ function sample(){
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.sessions)S={club:{name:'ASC Charny',c1:C10,logo:null},players:[{id:'p0',name:'Léni'},{id:'p1',name:'Eden'}],sessions:sample(),pl:'p0'};
-S.best=S.best||{};S.ft10=S.ft10||{};S.horse=S.horse||{};
+S.best=S.best||{};S.ft10=S.ft10||{};S.horse=S.horse||{};S.atw=S.atw||{};S.chrono=S.chrono||{};
+const SPOTS=['Corner gauche','Aile gauche','Axe','Aile droite','Corner droit'];
+let W={mode:'m',i:0,n:0},C={run:false,end:0,m:0,a:0,left:60,done:false},ctick=null;
 let cur={z:{},log:[]},sel=null,view='s',streak=0;
 const H0=()=>({turn:0,phase:'set',zone:null,L:[0,0],over:false});let H=H0();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -322,8 +360,35 @@ function renderD(){
   $('hz').hidden=H.over||H.phase!=='set';
   $('hz').innerHTML=Z.map(z=>`<button data-hz="${z.id}" aria-pressed="${H.zone===z.id}">${z.n}</button>`).join('');
   $('h-yes').disabled=$('h-no').disabled=H.over||!H.zone;
+  renderW();renderC();
   $('hwins').textContent='Parties gagnées : '+S.players.map(p=>`${p.name} ${S.horse[p.id]||0}`).join(' · ');
 }
+function renderW(){const id=S.pl,k=id+W.mode,done=W.i>=5;
+  document.querySelectorAll('#w-mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===W.mode));
+  $('w-steps').innerHTML=SPOTS.map((t,i)=>`<div class="${i<W.i?'ok':i===W.i?'now':''}">${t}</div>`).join('');
+  $('w-msg').textContent=done?`Tour terminé en ${W.n} tirs !`:`Position ${W.i+1} : ${SPOTS[W.i].toLowerCase()}`;
+  $('w-n').textContent=W.n;$('w-rl').textContent='Record de '+pname(id);$('w-b').textContent=S.atw[k]?S.atw[k]+' tirs':'–';
+  $('w-yes').disabled=$('w-no').disabled=done;
+  $('w-all').textContent=(W.mode==='m'?'Records à mi-distance : ':'Records à 3 points : ')+S.players.map(p=>`${p.name} ${S.atw[p.id+W.mode]?S.atw[p.id+W.mode]+' tirs':'–'}`).join(' · ');
+}
+function wShot(ok){if(W.i>=5)return;W.n++;if(ok)W.i++;
+  if(W.i>=5){const k=S.pl+W.mode;if(!S.atw[k]||W.n<S.atw[k]){S.atw[k]=W.n;save();toast(`Nouveau record pour ${pname(S.pl)} !`)}}
+  renderW()}
+function renderC(){const id=S.pl;
+  $('c-t').textContent=C.left;$('c-t').classList.toggle('end',C.done);
+  $('c-m').textContent=C.m;$('c-a').textContent=C.a;$('c-rl').textContent='Record de '+pname(id);$('c-b').textContent=S.chrono[id]||0;
+  $('c-yes').disabled=$('c-no').disabled=!C.run;
+  $('c-go').textContent=C.run?'Arrêter':C.done?'Rejouer':'Partez !';
+  $('c-all').textContent='Records : '+S.players.map(p=>`${p.name} ${S.chrono[p.id]||0} paniers`).join(' · ');
+}
+function cStop(fin){clearInterval(ctick);ctick=null;C.run=false;
+  if(fin){C.done=true;C.left=0;const id=S.pl;if(C.m>(S.chrono[id]||0)){S.chrono[id]=C.m;save();toast(`Nouveau record : ${C.m} paniers !`)}else toast(`Temps écoulé : ${C.m} paniers`)}
+  renderC()}
+function cGo(){if(C.run){cStop(false);C={run:false,end:0,m:0,a:0,left:60,done:false};renderC();return}
+  C={run:true,end:Date.now()+60000,m:0,a:0,left:60,done:false};
+  ctick=setInterval(()=>{const l=Math.max(0,Math.ceil((C.end-Date.now())/1000));if(l!==C.left){C.left=l;$('c-t').textContent=l}if(l<=0)cStop(true)},200);
+  renderC()}
+function resetSolo(){W={mode:W.mode,i:0,n:0};if(C.run)cStop(false);C={run:false,end:0,m:0,a:0,left:60,done:false}}
 function ft(ok){const id=S.pl;
   if(ok){streak++;if(streak>(S.best[id]||0)){S.best[id]=streak}if(streak===10){S.ft10[id]=(S.ft10[id]||0)+1;toast(`Défi réussi, bravo ${pname(id)} !`)}}
   else streak=0;save();renderD()}
@@ -337,13 +402,16 @@ function render(){look();renderPlayers();for(const v of['s','b','d','r'])$('v-'+
   if(view==='s')renderS();if(view==='b')renderB();if(view==='r')renderR();if(view==='d')renderD();}
 
 function shot(ok){if(!sel)return;const v=cur.z[sel]=cur.z[sel]||[0,0];v[1]++;if(ok)v[0]++;cur.log.push([sel,ok]);renderS()}
-document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){view=b.dataset.v;render()}});
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){if(C.run&&b.dataset.v!=='d')cStop(false);view=b.dataset.v;render()}});
 $('players').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(view==='s'&&cur.log.length&&b.dataset.p!==S.pl){toast('Termine ou annule la séance en cours d’abord');return}
-  if(view==='d'&&b.dataset.p!==S.pl)streak=0;
+  if(view==='d'&&b.dataset.p!==S.pl){streak=0;resetSolo()}
   S.pl=b.dataset.p;save();render()});
 $('f-yes').onclick=()=>ft(true);$('f-no').onclick=()=>ft(false);
 $('hz').addEventListener('click',e=>{const b=e.target.closest('[data-hz]');if(b){H.zone=b.dataset.hz;renderD()}});
+$('w-yes').onclick=()=>wShot(true);$('w-no').onclick=()=>wShot(false);$('w-new').onclick=()=>{W={mode:W.mode,i:0,n:0};renderW()};
+$('w-mode').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(b){W={mode:b.dataset.m,i:0,n:0};renderW()}});
+$('c-go').onclick=cGo;$('c-yes').onclick=()=>{if(C.run){C.m++;C.a++;renderC()}};$('c-no').onclick=()=>{if(C.run){C.a++;renderC()}};
 $('h-yes').onclick=()=>hShot(true);$('h-no').onclick=()=>hShot(false);$('h-new').onclick=()=>{H=H0();renderD()};
 $('court1').addEventListener('click',e=>{const p=e.target.closest('[data-z]');if(p){sel=p.dataset.z;renderS()}});
 $('court1').addEventListener('keydown',e=>{const p=e.target.closest('[data-z]');if(p&&(e.key==='Enter'||e.key===' ')){e.preventDefault();sel=p.dataset.z;renderS();document.querySelector(`#court1 [data-z="${sel}"]`).focus()}});
@@ -368,7 +436,7 @@ $('b-reset-look').onclick=()=>{S.club.logo=null;S.club.c1=C10;save();look();rend
 $('b-copy').onclick=async()=>{const t=JSON.stringify({...S,club:{...S.club,logo:null}});
   try{await navigator.clipboard.writeText(t);toast('Sauvegarde copiée')}catch(e){$('i-imp').value=t;$('i-imp').select();toast('Copie le texte affiché dans le cadre')}};
 $('b-imp').onclick=()=>{try{const d=JSON.parse($('i-imp').value);if(!Array.isArray(d.sessions)||!Array.isArray(d.players))throw 0;
-  d.club={...S.club,...d.club,logo:S.club.logo};d.best=d.best||{};d.ft10=d.ft10||{};d.horse=d.horse||{};S=d;save();$('i-imp').value='';toast('Sauvegarde restaurée');render()}catch(e){toast('Ce texte n’est pas une sauvegarde valide')}};
+  d.club={...S.club,...d.club,logo:S.club.logo};d.best=d.best||{};d.ft10=d.ft10||{};d.horse=d.horse||{};d.atw=d.atw||{};d.chrono=d.chrono||{};S=d;save();$('i-imp').value='';toast('Sauvegarde restaurée');render()}catch(e){toast('Ce texte n’est pas une sauvegarde valide')}};
 render();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
